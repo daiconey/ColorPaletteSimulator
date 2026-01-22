@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>プレゼン配色シミュレーター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* カラーピッカーのカスタマイズ */
+        input[type="color"] {
+            -webkit-appearance: none;
+            border: none;
+            width: 100%;
+            height: 40px;
+            cursor: pointer;
+            border-radius: 0.5rem;
+            padding: 0;
+            overflow: hidden;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+        input[type="color"]::-webkit-color-swatch {
+            border: none;
+        }
+        
+        /* スライドプレビューのスタイル */
+        .slide-preview {
+            aspect-ratio: 16 / 9;
+            transition: background-color 0.3s ease;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            /* CSS変数による動的カラー適用 */
+            color: var(--c-main);
+            background-color: var(--c-base);
+            border-color: var(--c-accent);
+        }
+
+        /* 動的カラーユーティリティクラス */
+        .c-text-main { color: var(--c-main); }
+        .c-text-accent { color: var(--c-accent); }
+        .c-text-base { color: var(--c-base); }
+        
+        /* メインカラー背景の上に載せる文字色（自動反転） */
+        .c-text-on-main { color: var(--c-text-on-main); }
+
+        .c-bg-main { background-color: var(--c-main); }
+        .c-bg-accent { background-color: var(--c-accent); }
+        .c-bg-base { background-color: var(--c-base); }
+        
+        /* グラフ用の動的グレー（背景色に応じて変化） */
+        .c-bg-chart-gray { background-color: var(--c-chart-gray); }
+        
+        .c-border-main { border-color: var(--c-main); }
+        .c-border-accent { border-color: var(--c-accent); }
+        
+        /* アクセント文字の視認性向上用シャドウ */
+        .text-shadow-sm { text-shadow: 0 1px 2px rgba(0,0,0,0.15); }
+
+        /* ナビゲーションボタン */
+        .nav-btn {
+            background-color: rgba(255, 255, 255, 0.8);
+            border: 1px solid #e2e8f0;
+            color: #64748b;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .nav-btn:hover {
+            background-color: #fff;
+            color: #3b82f6;
+            transform: scale(1.1);
+        }
+        .nav-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* トースト通知 */
+        #toast {
+            visibility: hidden;
+            min-width: 250px;
+            background-color: #333;
+            color: #fff;
+            text-align: center;
+            border-radius: 8px;
+            padding: 16px;
+            position: fixed;
+            z-index: 50;
+            left: 50%;
+            bottom: 30px;
+            transform: translateX(-50%);
+            opacity: 0;
+            transition: opacity 0.3s, bottom 0.3s;
+        }
+        #toast.show {
+            visibility: visible;
+            opacity: 1;
+            bottom: 50px;
+        }
+    </style>
+</head>
+<body class="text-slate-700 h-screen flex flex-col overflow-hidden">
+
+    <!-- ヘッダー -->
+    <header class="bg-white border-b border-gray-200 px-6 py-4 flex justify-between items-center shrink-0 z-10">
+        <div>
+            <h1 class="text-xl font-bold text-slate-800">プレゼン配色シミュレーター</h1>
+            <p class="text-xs text-slate-500">PowerPoint用カラーパレット作成ツール</p>
+        </div>
+        <div class="text-xs text-slate-400 hidden sm:block">
+            矢印ボタンでスライドを切り替えて、色々なグラフやレイアウトを確認できます
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+        
+        <!-- 左サイドバー：コントロールパネル -->
+        <aside class="w-full lg:w-80 bg-white border-r border-gray-200 p-6 flex flex-col gap-6 overflow-y-auto shrink-0 z-10 shadow-lg lg:shadow-none">
+            
+            <!-- カラーピッカー -->
+            <div class="space-y-4">
+                <h2 class="font-bold text-sm text-slate-900 border-b pb-2 mb-4">基本カラー設定</h2>
+                
+                <div>
+                    <label class="flex justify-between text-xs font-bold text-slate-500 mb-1">
+                        <span>メインカラー (文字・タイトル)</span>
+                        <span id="main-hex" class="font-mono">#334155</span>
+                    </label>
+                    <div class="flex gap-2">
+                        <input type="color" id="picker-main" value="#334155" class="shadow-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="flex justify-between text-xs font-bold text-slate-500 mb-1">
+                        <span>アクセントカラー (強調・装飾)</span>
+                        <span id="accent-hex" class="font-mono">#3b82f6</span>
+                    </label>
+                    <div class="flex gap-2">
+                        <input type="color" id="picker-accent" value="#3b82f6" class="shadow-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="flex justify-between text-xs font-bold text-slate-500 mb-1">
+                        <span>ベースカラー (背景)</span>
+                        <span id="base-hex" class="font-mono">#ffffff</span>
+                    </label>
+                    <div class="flex gap-2">
+                        <input type="color" id="picker-base" value="#ffffff" class="border border-gray-200 shadow-sm">
+                    </div>
+                </div>
+            </div>
+
+            <!-- プリセット -->
+            <div class="space-y-3 pt-4 border-t border-gray-100">
+                <h2 class="font-bold text-sm text-slate-900">おすすめプリセット</h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <!-- ビジネス系 -->
+                    <button onclick="applyPreset('#1e293b', '#3b82f6', '#ffffff')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: #3b82f6;"></div> 定番ブルー
+                    </button>
+                    <button onclick="applyPreset('#1e3a8a', '#d97706', '#ffffff')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: #d97706;"></div> 信頼・知的
+                    </button>
+                    
+                    <!-- クリエイティブ系 -->
+                    <button onclick="applyPreset('#1c1917', '#f59e0b', '#ffffff')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: #f59e0b;"></div> 元気・活発
+                    </button>
+                    <button onclick="applyPreset('#2e1065', '#ec4899', '#faf5ff')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: #ec4899;"></div> モダンテック
+                    </button>
+
+                    <!-- シック・エレガント -->
+                    <button onclick="applyPreset('#4c0519', '#e11d48', '#fff1f2')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: #e11d48;"></div> エレガント
+                    </button>
+                    <button onclick="applyPreset('#064e3b', '#10b981', '#f0fdf4')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: #10b981;"></div> エコロジー
+                    </button>
+
+                    <!-- ダークモード系 -->
+                    <button onclick="applyPreset('#ffffff', '#fbbf24', '#171717')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full border border-gray-200" style="background-color: #fbbf24;"></div> ダーク×黄
+                    </button>
+                    <button onclick="applyPreset('#e2e8f0', '#38bdf8', '#0f172a')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full border border-gray-200" style="background-color: #38bdf8;"></div> ダーク×青
+                    </button>
+
+                    <!-- ニュートラル・ソフト -->
+                    <button onclick="applyPreset('#4b5563', '#a8a29e', '#f3f4f6')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: #a8a29e;"></div> シンプル
+                    </button>
+                    <button onclick="applyPreset('#57534e', '#d6d3d1', '#fafaf9')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: #d6d3d1;"></div> カフェ風
+                    </button>
+                    
+                    <!-- ポップ・その他 -->
+                    <button onclick="applyPreset('#be185d', '#facc15', '#fffceb')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: #facc15;"></div> ポップ
+                    </button>
+                     <button onclick="applyPreset('#111827', '#06b6d4', '#ffffff')" class="text-xs p-2 rounded border hover:bg-slate-50 text-left flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: #06b6d4;"></div> IT・SaaS
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 右エリア：プレビューとパレット -->
+        <div class="flex-1 bg-gray-100 p-4 lg:p-8 overflow-y-auto flex flex-col gap-6">
+            
+            <!-- スライドプレビューエリア -->
+            <div class="w-full max-w-4xl mx-auto">
+                <div class="flex justify-between items-end mb-2">
+                    <h3 class="text-sm font-bold text-slate-500 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                        スライド プレビュー
+                    </h3>
+                    
+                    <!-- レイアウト切り替えボタン (上部タブ) -->
+                    <div class="hidden sm:flex bg-white rounded-lg shadow-sm p-1 border border-gray-200 overflow-x-auto">
+                        <button onclick="switchLayout('cover')" id="btn-cover" class="px-2 py-1 text-xs rounded-md whitespace-nowrap transition-colors hover:bg-gray-100">表紙</button>
+                        <button onclick="switchLayout('content')" id="btn-content" class="px-2 py-1 text-xs rounded-md whitespace-nowrap bg-slate-100 font-bold transition-colors hover:bg-gray-100">本文</button>
+                        <button onclick="switchLayout('graph_bar')" id="btn-graph_bar" class="px-2 py-1 text-xs rounded-md whitespace-nowrap transition-colors hover:bg-gray-100">棒グラフ</button>
+                        <button onclick="switchLayout('graph_line')" id="btn-graph_line" class="px-2 py-1 text-xs rounded-md whitespace-nowrap transition-colors hover:bg-gray-100">折線グラフ</button>
+                        <button onclick="switchLayout('graph_pie')" id="btn-graph_pie" class="px-2 py-1 text-xs rounded-md whitespace-nowrap transition-colors hover:bg-gray-100">円グラフ</button>
+                        <button onclick="switchLayout('emphasis')" id="btn-emphasis" class="px-2 py-1 text-xs rounded-md whitespace-nowrap transition-colors hover:bg-gray-100">強調</button>
+                    </div>
+                    <!-- スマホ用表示 -->
+                     <div class="sm:hidden text-xs text-slate-400">
+                        下の矢印で切り替え
+                    </div>
+                </div>
+                
+                <!-- スライドコンテナ + 左右矢印 -->
+                <div class="flex items-center gap-2 sm:gap-4 select-none">
+                    <button onclick="prevLayout()" class="nav-btn shrink-0" title="前のスライド">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                    </button>
+
+                    <div id="slide-container" class="slide-preview w-full rounded-lg relative overflow-hidden flex flex-col border-4">
+                        <!-- ここにJSでコンテンツが描画されます -->
+                    </div>
+
+                    <button onclick="nextLayout()" class="nav-btn shrink-0" title="次のスライド">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </button>
+                </div>
+
+                <div class="text-center mt-2 font-mono text-xs text-slate-400">
+                    Slide: <span id="current-slide-name">本文</span>
+                </div>
+            </div>
+
+            <!-- カラーパレット書き出しエリア -->
+            <div class="w-full max-w-4xl mx-auto bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                        PowerPoint反映用パレット
+                    </h3>
+                    <span class="text-xs text-slate-400">クリックでコードをコピー、またはパワポのスポイト機能を使用</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Main Color Palette -->
+                    <div class="space-y-2">
+                        <div class="text-xs font-bold text-gray-500">メインカラー (RGB / HEX)</div>
+                        <div 
+                            id="palette-main-bg" 
+                            class="h-24 rounded-lg shadow-inner cursor-pointer flex items-center justify-center text-white font-mono font-bold hover:opacity-90 transition transform hover:scale-[1.02] group"
+                            onclick="copyColor('main')"
+                        >
+                            <span class="opacity-0 group-hover:opacity-100 bg-black/20 px-2 py-1 rounded text-xs backdrop-blur-sm">Click to Copy</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span>使用箇所:</span>
+                            <span class="text-slate-600">タイトル, 本文, サブタイトル</span>
+                        </div>
+                        <div id="palette-main-code" class="text-lg font-mono font-bold text-slate-800 bg-gray-50 p-2 rounded text-center select-all"></div>
+                    </div>
+
+                    <!-- Accent Color Palette -->
+                    <div class="space-y-2">
+                        <div class="text-xs font-bold text-gray-500">アクセントカラー (RGB / HEX)</div>
+                        <div 
+                            id="palette-accent-bg" 
+                            class="h-24 rounded-lg shadow-inner cursor-pointer flex items-center justify-center text-white font-mono font-bold hover:opacity-90 transition transform hover:scale-[1.02] group"
+                            onclick="copyColor('accent')"
+                        >
+                            <span class="opacity-0 group-hover:opacity-100 bg-black/20 px-2 py-1 rounded text-xs backdrop-blur-sm">Click to Copy</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span>使用箇所:</span>
+                            <span class="text-slate-600">強調, 下線, 枠線, 図形</span>
+                        </div>
+                        <div id="palette-accent-code" class="text-lg font-mono font-bold text-slate-800 bg-gray-50 p-2 rounded text-center select-all"></div>
+                    </div>
+
+                    <!-- Base Color Palette -->
+                    <div class="space-y-2">
+                        <div class="text-xs font-bold text-gray-500">ベースカラー (RGB / HEX)</div>
+                        <div 
+                            id="palette-base-bg" 
+                            class="h-24 rounded-lg shadow-inner border border-gray-200 cursor-pointer flex items-center justify-center text-gray-500 font-mono font-bold hover:opacity-90 transition transform hover:scale-[1.02] group"
+                            onclick="copyColor('base')"
+                        >
+                            <span class="opacity-0 group-hover:opacity-100 bg-black/20 text-white px-2 py-1 rounded text-xs backdrop-blur-sm">Click to Copy</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span>使用箇所:</span>
+                            <span class="text-slate-600">スライド背景</span>
+                        </div>
+                        <div id="palette-base-code" class="text-lg font-mono font-bold text-slate-800 bg-gray-50 p-2 rounded text-center select-all"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="text-center text-xs text-slate-400 pb-8">
+                Tips: PowerPointの「スポイト」ツールを選択し、上の大きな色ブロックをクリックするとすぐに色を適用できます。
+            </div>
+
+        </div>
+    </main>
+
+    <!-- トースト通知 -->
+    <div id="toast">カラーコードをコピーしました</div>
+
+    <script>
+        // DOM要素の取得
+        const pickerMain = document.getElementById('picker-main');
+        const pickerAccent = document.getElementById('picker-accent');
+        const pickerBase = document.getElementById('picker-base');
+
+        const hexDisplayMain = document.getElementById('main-hex');
+        const hexDisplayAccent = document.getElementById('accent-hex');
+        const hexDisplayBase = document.getElementById('base-hex');
+
+        // パレット要素
+        const paletteMainBg = document.getElementById('palette-main-bg');
+        const paletteAccentBg = document.getElementById('palette-accent-bg');
+        const paletteBaseBg = document.getElementById('palette-base-bg');
+        
+        const paletteMainCode = document.getElementById('palette-main-code');
+        const paletteAccentCode = document.getElementById('palette-accent-code');
+        const paletteBaseCode = document.getElementById('palette-base-code');
+
+        const slideContainer = document.getElementById('slide-container');
+        const currentSlideNameEl = document.getElementById('current-slide-name');
+
+        // スライドテンプレート定義
+        const templates = {
+            // 表紙
+            cover: {
+                name: "表紙",
+                html: `
+                <div class="absolute top-0 right-0 w-1/3 h-full opacity-10 c-text-accent">
+                    <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 0 L100 0 L100 100 Z" fill="currentColor" /></svg>
+                </div>
+                <div class="flex-1 flex flex-col justify-center items-center text-center relative z-10 p-10">
+                    <div class="text-sm font-bold tracking-[0.2em] mb-4 opacity-70 c-text-main">PRESENTATION TITLE</div>
+                    <h1 class="text-5xl font-bold mb-8 leading-tight c-text-main">
+                        魅力的な<br>プレゼンテーション
+                    </h1>
+                    <div class="w-20 h-2 mb-8 c-bg-accent rounded-full"></div>
+                    <p class="text-xl opacity-90 c-text-main">202X年X月X日 株式会社サンプル</p>
+                </div>
+                <div class="h-4 w-full c-bg-accent"></div>
+            `},
+            // 本文
+            content: {
+                name: "本文",
+                html: `
+                <div class="absolute top-0 right-0 w-1/3 h-full opacity-10 c-text-accent">
+                    <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 0 L100 0 L100 100 Z" fill="currentColor" /></svg>
+                </div>
+                <div class="flex-1 p-[5%] flex flex-col justify-center relative z-10">
+                    <div class="mb-2">
+                        <span class="text-lg font-bold tracking-wider opacity-80 border-b pb-1 c-text-main c-border-accent">SUBTITLE AREA</span>
+                    </div>
+                    <h1 class="text-4xl font-bold mb-6 leading-tight c-text-main">
+                        企画提案書のタイトル
+                    </h1>
+                    <div class="w-24 h-2 mb-8 rounded-full c-bg-accent"></div>
+                    <div class="text-xl leading-relaxed max-w-2xl c-text-main">
+                        <p class="mb-4">
+                            ここには本文が入ります。メインカラーは可読性の高い色を選び、アクセントカラーは<span class="font-bold border-b-2 c-border-accent c-text-accent">強調したい箇所</span>に使用します。
+                        </p>
+                        <ul class="list-none space-y-3 mt-4">
+                            <li class="flex items-center gap-3">
+                                <span class="w-2 h-2 rounded-full c-bg-accent"></span>
+                                <span>ポイントその1：配色のバランス</span>
+                            </li>
+                            <li class="flex items-center gap-3">
+                                <span class="w-2 h-2 rounded-full c-bg-accent"></span>
+                                <span>ポイントその2：コントラストの確保</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="h-3 w-full c-bg-accent"></div>
+            `},
+            // 棒グラフ
+            graph_bar: {
+                name: "棒グラフ",
+                html: `
+                <div class="flex-1 p-[5%] flex flex-col relative z-10">
+                    <h1 class="text-3xl font-bold mb-2 c-text-main">市場シェアの推移（棒グラフ）</h1>
+                    <div class="w-full h-px c-bg-accent opacity-30 mb-8"></div>
+                    
+                    <div class="flex-1 flex items-end justify-around px-8 pb-8 gap-8">
+                        <div class="w-full flex flex-col gap-2 group">
+                            <div class="text-center font-bold c-text-main opacity-70">A社</div>
+                            <div class="w-full c-bg-chart-gray rounded-t-md relative h-48 flex items-end">
+                                <div class="w-full rounded-t-md c-bg-main opacity-30" style="height: 40%"></div>
+                                <div class="absolute w-full top-0 text-center mt-2 font-bold c-text-main">40%</div>
+                            </div>
+                        </div>
+                        <div class="w-full flex flex-col gap-2">
+                            <div class="text-center font-bold c-text-accent">自社</div>
+                            <div class="w-full c-bg-chart-gray rounded-t-md relative h-64 flex items-end shadow-lg scale-105 origin-bottom">
+                                <div class="w-full rounded-t-md c-bg-accent" style="height: 75%"></div>
+                                <div class="absolute w-full top-0 text-center mt-2 font-bold c-text-accent">75%</div>
+                            </div>
+                        </div>
+                         <div class="w-full flex flex-col gap-2">
+                            <div class="text-center font-bold c-text-main opacity-70">B社</div>
+                            <div class="w-full c-bg-chart-gray rounded-t-md relative h-48 flex items-end">
+                                <div class="w-full rounded-t-md c-bg-main opacity-30" style="height: 30%"></div>
+                                <div class="absolute w-full top-0 text-center mt-2 font-bold c-text-main">30%</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="h-3 w-full c-bg-accent"></div>
+            `},
+            // 折れ線グラフ
+            graph_line: {
+                name: "折線グラフ",
+                html: `
+                <div class="flex-1 p-[5%] flex flex-col relative z-10">
+                    <h1 class="text-3xl font-bold mb-2 c-text-main">売上の推移（折線グラフ）</h1>
+                    <div class="w-full h-px c-bg-accent opacity-30 mb-8"></div>
+                    
+                    <div class="flex-1 relative mx-4 mb-4 border-l border-b border-gray-300">
+                        <!-- グリッド線 -->
+                        <div class="absolute w-full h-px bg-gray-100 top-0"></div>
+                        <div class="absolute w-full h-px bg-gray-100 top-1/4"></div>
+                        <div class="absolute w-full h-px bg-gray-100 top-2/4"></div>
+                        <div class="absolute w-full h-px bg-gray-100 top-3/4"></div>
+
+                        <!-- 比較用（薄い線） -->
+                        <svg class="absolute inset-0 w-full h-full" preserveAspectRatio="none">
+                            <polyline points="0,80 100,70 200,60 300,65 400,50 500,55 600,40" 
+                                style="fill:none; stroke:var(--c-main); stroke-width:3; stroke-dasharray:5,5; opacity:0.3" 
+                                vector-effect="non-scaling-stroke"/>
+                        </svg>
+
+                        <!-- 自社（濃い線） -->
+                        <svg class="absolute inset-0 w-full h-full" preserveAspectRatio="none">
+                            <polyline points="0,90 100,80 200,50 300,30 400,20 500,10 600,5" 
+                                style="fill:none; stroke:var(--c-accent); stroke-width:5;" 
+                                vector-effect="non-scaling-stroke"/>
+                            <!-- ドット -->
+                            <circle cx="0" cy="90" r="4" style="fill:var(--c-accent)"/>
+                            <circle cx="100" cy="80" r="4" style="fill:var(--c-accent)"/>
+                            <circle cx="200" cy="50" r="4" style="fill:var(--c-accent)"/>
+                            <circle cx="300" cy="30" r="4" style="fill:var(--c-accent)"/>
+                            <circle cx="400" cy="20" r="4" style="fill:var(--c-accent)"/>
+                            <circle cx="500" cy="10" r="4" style="fill:var(--c-accent)"/>
+                            <circle cx="600" cy="5" r="4" style="fill:var(--c-accent)"/>
+                        </svg>
+                        
+                        <div class="absolute -bottom-8 left-0 text-xs text-gray-400">4月</div>
+                        <div class="absolute -bottom-8 right-0 text-xs text-gray-400">9月</div>
+                    </div>
+                </div>
+                <div class="h-3 w-full c-bg-accent"></div>
+            `},
+            // 円グラフ
+            graph_pie: {
+                name: "円グラフ",
+                html: `
+                <div class="flex-1 p-[5%] flex flex-col relative z-10">
+                    <h1 class="text-3xl font-bold mb-2 c-text-main">商品別構成比（円グラフ）</h1>
+                    <div class="w-full h-px c-bg-accent opacity-30 mb-4"></div>
+                    
+                    <div class="flex-1 flex items-center justify-center gap-10">
+                        <!-- 円グラフ本体 -->
+                        <div class="relative w-48 h-48 rounded-full shadow-lg"
+                             style="background: conic-gradient(
+                                var(--c-accent) 0% 45%,
+                                var(--c-main) 45% 70%,
+                                var(--c-chart-gray) 70% 100%
+                             );">
+                             <!-- ドーナツ穴（任意） -->
+                             <div class="absolute inset-0 m-auto w-24 h-24 rounded-full c-bg-base flex items-center justify-center">
+                                <span class="text-xl font-bold c-text-main">Total</span>
+                             </div>
+                        </div>
+
+                        <!-- 凡例 -->
+                        <div class="flex flex-col gap-4 text-sm">
+                            <div class="flex items-center gap-3">
+                                <div class="w-4 h-4 rounded c-bg-accent"></div>
+                                <div class="flex flex-col">
+                                    <span class="font-bold c-text-main text-lg">45%</span>
+                                    <span class="text-xs text-slate-500">主力商品A</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-4 h-4 rounded c-bg-main"></div>
+                                <div class="flex flex-col">
+                                    <span class="font-bold c-text-main text-lg">25%</span>
+                                    <span class="text-xs text-slate-500">商品B</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-4 h-4 rounded c-bg-chart-gray"></div>
+                                <div class="flex flex-col">
+                                    <span class="font-bold c-text-main text-lg">30%</span>
+                                    <span class="text-xs text-slate-500">その他</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="h-3 w-full c-bg-accent"></div>
+            `},
+            // 強調・メッセージ
+            emphasis: {
+                name: "強調",
+                html: `
+                 <div class="flex-1 flex flex-col justify-center items-center text-center relative z-10 p-10 c-bg-main c-text-on-main">
+                    <div class="absolute inset-0 opacity-10 c-bg-accent mix-blend-overlay"></div>
+                    <div class="w-20 h-1 mb-8 c-bg-accent"></div>
+                    <h1 class="text-5xl font-bold mb-8 leading-tight">
+                        最も伝えたい<br>
+                        <span class="c-text-accent text-shadow-sm">核心的メッセージ</span>
+                    </h1>
+                    <p class="text-xl opacity-80 max-w-xl">
+                        背景にメインカラーを使用し、反転色で抜くことで強いインパクトを与えます。
+                    </p>
+                    <div class="mt-10 px-8 py-3 border-2 c-border-accent rounded-full font-bold c-text-on-main">
+                        詳しくはこちら
+                    </div>
+                </div>
+            `}
+        };
+
+        // 表示順序
+        const layoutOrder = ['cover', 'content', 'graph_bar', 'graph_line', 'graph_pie', 'emphasis'];
+        let currentLayoutIndex = 1; // 初期表示: content
+
+        // レイアウト切り替え関数
+        window.switchLayout = function(type) {
+            // インデックスを更新
+            const index = layoutOrder.indexOf(type);
+            if (index !== -1) {
+                currentLayoutIndex = index;
+            }
+            renderSlide();
+        }
+
+        // 次のスライドへ
+        window.nextLayout = function() {
+            currentLayoutIndex = (currentLayoutIndex + 1) % layoutOrder.length;
+            renderSlide();
+        }
+
+        // 前のスライドへ
+        window.prevLayout = function() {
+            currentLayoutIndex = (currentLayoutIndex - 1 + layoutOrder.length) % layoutOrder.length;
+            renderSlide();
+        }
+
+        // スライド描画処理
+        function renderSlide() {
+            const type = layoutOrder[currentLayoutIndex];
+            
+            // ボタンのスタイル更新
+            document.querySelectorAll('[id^="btn-"]').forEach(btn => {
+                btn.className = "px-2 py-1 text-xs rounded-md whitespace-nowrap transition-colors hover:bg-gray-100";
+            });
+            const activeBtn = document.getElementById(`btn-${type}`);
+            if(activeBtn) {
+                activeBtn.className = "px-2 py-1 text-xs rounded-md whitespace-nowrap bg-slate-200 font-bold transition-colors";
+            }
+
+            // コンテンツの注入
+            slideContainer.innerHTML = templates[type].html;
+            
+            // 現在のスライド名更新
+            currentSlideNameEl.textContent = templates[type].name;
+        }
+
+        // 更新関数 (CSS変数を更新する方式に変更)
+        function updateColors() {
+            const main = pickerMain.value;
+            const accent = pickerAccent.value;
+            const base = pickerBase.value;
+
+            // コントロールパネルのHEX表示更新
+            hexDisplayMain.textContent = main;
+            hexDisplayAccent.textContent = accent;
+            hexDisplayBase.textContent = base;
+
+            // 明るさを判定
+            const mainIsLight = isLight(main);
+            const baseIsLight = isLight(base);
+
+            // メインカラー背景の上に載せる文字色（メインが明るければ黒、暗ければ白）
+            const textOnMain = mainIsLight ? '#1f2937' : '#ffffff';
+
+            // グラフ用のグレー色（背景が暗い場合は暗めのグレー、明るい場合は明るめのグレー）
+            const chartGray = baseIsLight ? '#e5e7eb' : '#4b5563';
+
+            // CSS変数の更新
+            slideContainer.style.setProperty('--c-main', main);
+            slideContainer.style.setProperty('--c-accent', accent);
+            slideContainer.style.setProperty('--c-base', base);
+            slideContainer.style.setProperty('--c-text-on-main', textOnMain);
+            slideContainer.style.setProperty('--c-chart-gray', chartGray);
+
+            // パレットエリアの更新
+            paletteMainBg.style.backgroundColor = main;
+            paletteAccentBg.style.backgroundColor = accent;
+            paletteBaseBg.style.backgroundColor = base;
+
+            paletteMainCode.textContent = main.toUpperCase();
+            paletteAccentCode.textContent = accent.toUpperCase();
+            paletteBaseCode.textContent = base.toUpperCase();
+
+            // 明るさによる文字色の調整
+            paletteMainBg.style.color = mainIsLight ? '#000' : '#fff';
+            paletteAccentBg.style.color = isLight(accent) ? '#000' : '#fff';
+            paletteBaseBg.style.color = baseIsLight ? '#000' : '#fff';
+        }
+
+        // 明るさ判定
+        function isLight(hex) {
+            const r = parseInt(hex.substr(1, 2), 16);
+            const g = parseInt(hex.substr(3, 2), 16);
+            const b = parseInt(hex.substr(5, 2), 16);
+            const brightness = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+            return brightness > 155;
+        }
+
+        // プリセット適用関数
+        window.applyPreset = function(main, accent, base) {
+            pickerMain.value = main;
+            pickerAccent.value = accent;
+            pickerBase.value = base;
+            updateColors();
+        };
+
+        // コピー機能
+        window.copyColor = function(type) {
+            let color = '';
+            if(type === 'main') color = pickerMain.value;
+            if(type === 'accent') color = pickerAccent.value;
+            if(type === 'base') color = pickerBase.value;
+
+            const tempInput = document.createElement("input");
+            tempInput.value = color.toUpperCase();
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand("copy");
+            document.body.removeChild(tempInput);
+
+            showToast(`${color.toUpperCase()} をコピーしました`);
+        };
+
+        function showToast(message) {
+            const toast = document.getElementById("toast");
+            toast.textContent = message;
+            toast.className = "show";
+            setTimeout(function(){ toast.className = toast.className.replace("show", ""); }, 3000);
+        }
+
+        // イベントリスナー設定
+        pickerMain.addEventListener('input', updateColors);
+        pickerAccent.addEventListener('input', updateColors);
+        pickerBase.addEventListener('input', updateColors);
+
+        // 初期化
+        renderSlide();
+        updateColors();
+    </script>
+</body>
+</html>
